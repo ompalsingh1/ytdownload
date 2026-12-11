@@ -87,6 +87,10 @@ def ydl_opts(**extra) -> dict:
             ),
         },
     }
+    js_runtime = shutil.which("deno") or shutil.which("node")
+    if js_runtime:
+        runtime_name = "deno" if Path(js_runtime).name.lower().startswith("deno") else "node"
+        opts["js_runtimes"] = {runtime_name: {"path": js_runtime}}
     if COOKIE_FILE:
         opts["cookiefile"] = COOKIE_FILE
     opts.update(extra)
