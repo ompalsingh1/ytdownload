@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ytdownload - Save video or audio</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #E8EDF1;
+    --panel: #F6F8FA;
+    --ink: #101C2C;
+    --muted: #5A6878;
+    --line: #C3CED8;
+    --bar: #CBD5DE;
+    --accent: #1F4BFF;
+    --accent-ink: #FFFFFF;
+    --error: #B3261E;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0E1620;
+      --panel: #152130;
+      --ink: #E8EEF4;
+      --muted: #93A3B4;
+      --line: #263648;
+      --bar: #26384C;
+      --accent: #6B8BFF;
+      --accent-ink: #0E1620;
+      --error: #FF8A80;
+      color-scheme: dark;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { height: 100%; }
+  body {
+    margin: 0;
+    min-height: 100%;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: "Schibsted Grotesk", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font-size: 17px;
+    line-height: 1.5;
+  }
+  main { max-width: 640px; margin: 0 auto; padding: 56px 20px 80px; }
+  h1 {
+    font-size: clamp(2.6rem, 9vw, 4.4rem);
+    line-height: 0.95;
+    font-weight: 900;
+    letter-spacing: -0.04em;
+    margin: 0 0 14px;
+  }
+  .lede { color: var(--muted); margin: 0 0 36px; max-width: 46ch; }
+
+  .lookup { display: flex; gap: 10px; }
+  input[type="url"] {
+    flex: 1; min-width: 0;
+    font: inherit; color: inherit;
+    background: var(--panel);
+    border: 2px solid var(--line);
+    border-radius: 10px;
+    padding: 14px 16px;
+  }
+  input[type="url"]::placeholder { color: var(--muted); }
+  button {
+    font: inherit; font-weight: 700;
+    background: var(--accent); color: var(--accent-ink);
+    border: 0; border-radius: 10px;
+    padding: 14px 22px; cursor: pointer;
+  }
+  button:disabled { opacity: .55; cursor: progress; }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+  #error { color: var(--error); margin: 14px 0 0; min-height: 1.5em; font-weight: 500; }
+
+  #result[hidden] { display: none; }
+  #result { margin-top: 28px; }
+  .video {
+    display: flex; gap: 16px; align-items: center;
+    padding-bottom: 24px; border-bottom: 1px solid var(--line);
+  }
+  .video img { width: 140px; aspect-ratio: 16/9; object-fit: cover; border-radius: 8px; background: var(--bar); flex: none; }
+  .video h2 { font-size: 1.05rem; line-height: 1.3; margin: 0 0 4px; }
+  .video p { margin: 0; color: var(--muted); font-size: .92rem; }
+
+  .modes { display: inline-flex; margin: 24px 0 8px; border: 2px solid var(--ink); border-radius: 10px; overflow: hidden; }
+  .modes label { cursor: pointer; }
+  .modes input { position: absolute; opacity: 0; pointer-events: none; }
+  .modes span { display: block; padding: 8px 22px; font-weight: 700; }
+  .modes input:checked + span { background: var(--ink); color: var(--bg); }
+  .modes input:focus-visible + span { outline: 3px solid var(--accent); outline-offset: -3px; }
+
+  fieldset { border: 0; padding: 0; margin: 0; }
+  legend { color: var(--muted); font-size: .92rem; padding: 0; margin: 12px 0 8px; }
+  .ladder { display: flex; flex-direction: column; gap: 6px; }
+  .rung { position: relative; cursor: pointer; display: block; }
+  .rung input { position: absolute; opacity: 0; pointer-events: none; }
+  .rung .track {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    position: relative; overflow: hidden;
+    background: var(--panel); border-radius: 8px;
+    padding: 10px 14px; min-height: 46px;
+  }
+  .rung .fill {
+    position: absolute; inset: 0 auto 0 0;
+    width: var(--w); background: var(--bar);
+    transition: background .15s;
+  }
+  .rung b, .rung small { position: relative; }
+  .rung b { font-size: 1.05rem; }
+  .rung small { color: var(--muted); }
+  .rung input:checked + .track .fill { background: var(--accent); }
+  .rung input:checked + .track b,
+  .rung input:checked + .track small { color: var(--accent-ink); }
+  .rung input:focus-visible + .track { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+  #go { width: 100%; margin-top: 22px; padding: 16px; font-size: 1.05rem; }
+  .note { color: var(--muted); font-size: .85rem; margin-top: 40px; max-width: 56ch; }
+
+  @media (max-width: 480px) {
+    .lookup { flex-direction: column; }
+    .video { flex-direction: column; align-items: flex-start; }
+    .video img { width: 100%; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Save a video or its sound.</h1>
+  <p class="lede">Paste a YouTube link, choose video or audio, then pick the quality you want.</p>
+
+  <div class="lookup">
+    <input id="url" type="url" inputmode="url" autocomplete="off" aria-label="YouTube link" placeholder="https://www.youtube.com/watch?v=…">
+    <button id="lookup" type="button">Look up</button>
+  </div>
+  <p id="error" role="alert"></p>
+
+  <section id="result" hidden>
+    <div class="video">
+      <img id="thumb" alt="">
+      <div>
+        <h2 id="title"></h2>
+        <p id="meta"></p>
+      </div>
+    </div>
+
+    <div class="modes" role="radiogroup" aria-label="Format">
+      <label><input type="radio" name="kind" value="video" checked><span>Video</span></label>
+      <label><input type="radio" name="kind" value="audio"><span>Audio</span></label>
+    </div>
+
+    <fieldset>
+      <legend id="qlegend">Resolution</legend>
+      <div id="ladder" class="ladder"></div>
+    </fieldset>
+
+    <button id="go" type="button">Download</button>
+  </section>
+
+  <p class="note">Only download content you own or have permission to save, such as your own uploads or videos with a Creative Commons licence.</p>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const urlInput = $("url"), lookupBtn = $("lookup"), goBtn = $("go"), errorEl = $("error");
+let current = null; // data from /api/info
+
+const LABELS = { 144: "", 240: "", 360: "", 480: "SD", 720: "HD", 1080: "Full HD", 1440: "2K", 2160: "4K" };
+
+function showError(msg) { errorEl.textContent = msg || ""; }
+
+function fmtDuration(s) {
+  if (!s) return "";
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+  const pad = (n) => String(n).padStart(2, "0");
+  return h ? `${h}:${pad(m)}:${pad(sec)}` : `${m}:${pad(sec)}`;
+}
+
+async function readError(res) {
+  try { return (await res.json()).detail || "Request failed."; }
+  catch { return "Request failed."; }
+}
+
+function selectedKind() { return document.querySelector('input[name="kind"]:checked').value; }
+
+function renderLadder() {
+  const kind = selectedKind();
+  const ladder = $("ladder");
+  ladder.replaceChildren();
+  $("qlegend").textContent = kind === "video" ? "Resolution" : "Bitrate (MP3)";
+
+  const values = kind === "video" ? current.video_heights : current.audio_bitrates;
+  const max = Math.max(...values);
+  const preferred = kind === "video"
+    ? (values.includes(720) ? 720 : values[values.length - 1])
+    : 192;
+
+  [...values].reverse().forEach((v) => {
+    const label = document.createElement("label");
+    label.className = "rung";
+
+    const input = document.createElement("input");
+    input.type = "radio"; input.name = "quality"; input.value = v;
+    input.checked = v === preferred;
+
+    const track = document.createElement("span");
+    track.className = "track";
+    const fill = document.createElement("span");
+    fill.className = "fill";
+    fill.style.setProperty("--w", Math.max(12, (v / max) * 100) + "%");
+    const b = document.createElement("b");
+    b.textContent = kind === "video" ? v + "p" : v + " kbps";
+    const small = document.createElement("small");
+    small.textContent = kind === "video" ? (LABELS[v] || "") : (v === 320 ? "Best" : v === 128 ? "Smallest" : "");
+    track.append(fill, b, small);
+
+    label.append(input, track);
+    ladder.append(label);
+  });
+}
+
+lookupBtn.addEventListener("click", async () => {
+  showError("");
+  const url = urlInput.value.trim();
+  if (!url) { showError("Paste a YouTube link first."); return; }
+
+  lookupBtn.disabled = true; lookupBtn.textContent = "Looking up…";
+  $("result").hidden = true; current = null;
+  try {
+    const res = await fetch("/api/info?url=" + encodeURIComponent(url));
+    if (!res.ok) throw new Error(await readError(res));
+    current = await res.json();
+
+    $("title").textContent = current.title || "Untitled";
+    $("meta").textContent = [current.uploader, fmtDuration(current.duration)].filter(Boolean).join(" · ");
+    const thumb = $("thumb");
+    thumb.src = current.thumbnail || "";
+    thumb.hidden = !current.thumbnail;
+
+    if (current.too_long) {
+      showError(`This video is longer than ${Math.round(current.max_duration / 60)} minutes, which is the limit here.`);
+      return;
+    }
+    renderLadder();
+    $("result").hidden = false;
+  } catch (e) {
+    showError(e.message || "Couldn’t reach the server.");
+  } finally {
+    lookupBtn.disabled = false; lookupBtn.textContent = "Look up";
+  }
+});
+
+urlInput.addEventListener("keydown", (e) => { if (e.key === "Enter") lookupBtn.click(); });
+document.querySelectorAll('input[name="kind"]').forEach((r) => r.addEventListener("change", () => current && renderLadder()));
+
+function filenameFrom(res) {
+  const cd = res.headers.get("Content-Disposition") || "";
+  let m = cd.match(/filename\*=utf-8''([^;]+)/i);
+  if (m) return decodeURIComponent(m[1]);
+  m = cd.match(/filename="?([^";]+)"?/i);
+  return m ? m[1] : "download";
+}
+
+goBtn.addEventListener("click", async () => {
+  showError("");
+  const quality = document.querySelector('input[name="quality"]:checked')?.value;
+  if (!current || !quality) return;
+
+  goBtn.disabled = true; goBtn.textContent = "Preparing your file…";
+  try {
+    const qs = new URLSearchParams({ url: urlInput.value.trim(), kind: selectedKind(), quality });
+    const res = await fetch("/api/download?" + qs);
+    if (!res.ok) throw new Error(await readError(res));
+
+    const blob = await res.blob();
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = filenameFrom(res);
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  } catch (e) {
+    showError(e.message || "Download failed.");
+  } finally {
+    goBtn.disabled = false; goBtn.textContent = "Download";
+  }
+});
+</script>
+</body>
+</html>

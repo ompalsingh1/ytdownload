@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: ytdownload
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /
+    envVars:
+      - key: MAX_DURATION
+        value: 3600
+      - key: MAX_CONCURRENT
+        value: 2
+      - key: RATE_LIMIT
+        value: 10
+      - key: RATE_WINDOW
+        value: 60
