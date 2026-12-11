@@ -125,6 +125,13 @@
     margin-top: 12px;
   }
   #download-progress.visible { display: block; }
+  #download-status {
+    display: none;
+    color: var(--muted);
+    font-size: .9rem;
+    margin-top: 6px;
+  }
+  #download-status.visible { display: block; }
   .note { color: var(--muted); font-size: .85rem; margin-top: 40px; max-width: 56ch; }
 
   @media (max-width: 480px) {
@@ -167,6 +174,7 @@
 
     <button id="go" type="button">Download</button>
     <progress id="download-progress" max="100" value="0" aria-label="Download progress"></progress>
+    <div id="download-status" aria-live="polite"></div>
   </section>
 
   <p class="note">Only download content you own or have permission to save, such as your own uploads or videos with a Creative Commons licence.</p>
@@ -273,14 +281,24 @@ function filenameFrom(res) {
   return m ? m[1] : "download";
 }
 
+function formatBytes(bytes) {
+  if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
+  const units = ["B", "KB", "MB", "GB"];
+  const unit = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
+  return `${(bytes / 1024 ** unit).toFixed(unit === 0 ? 0 : 1)} ${units[unit]}`;
+}
+
 goBtn.addEventListener("click", async () => {
   showError("");
   const quality = document.querySelector('input[name="quality"]:checked')?.value;
   if (!current || !quality) return;
 
   const progress = $("download-progress");
+  const status = $("download-status");
   goBtn.disabled = true; goBtn.textContent = "Preparing your file…";
   progress.classList.add("visible");
+  status.classList.add("visible");
+  status.textContent = "Preparing file...";
   progress.removeAttribute("value");
   try {
     const qs = new URLSearchParams({ url: urlInput.value.trim(), kind: selectedKind(), quality });
@@ -293,9 +311,15 @@ goBtn.addEventListener("click", async () => {
 
     if (!reader) {
       blob = await res.blob();
+      const bytes = blob.size;
+      progress.value = 100;
+      status.textContent = contentLength
+        ? `100% — ${formatBytes(bytes)} / ${formatBytes(contentLength)}`
+        : `100% — ${formatBytes(bytes)}`;
     } else {
       const chunks = [];
       let received = 0;
+      const startedAt = performance.now();
       progress.value = 0;
 
       while (true) {
@@ -303,13 +327,27 @@ goBtn.addEventListener("click", async () => {
         if (done) break;
         chunks.push(value);
         received += value.length;
-        if (contentLength) progress.value = Math.min(100, (received / contentLength) * 100);
+        const elapsedSeconds = Math.max((performance.now() - startedAt) / 1000, 0.001);
+        const speed = received / elapsedSeconds;
+        if (contentLength) {
+          const percent = Math.min(100, (received / contentLength) * 100);
+          progress.value = percent;
+          status.textContent =
+            `${percent.toFixed(1)}% — ${formatBytes(received)} / ${formatBytes(contentLength)} — ${formatBytes(speed)}/s`;
+        } else {
+          status.textContent = `${formatBytes(received)} downloaded — ${formatBytes(speed)}/s`;
+        }
       }
 
       blob = new Blob(chunks, { type: res.headers.get("Content-Type") || "application/octet-stream" });
     }
 
     progress.value = 100;
+    if (contentLength) {
+      status.textContent = `100% — ${formatBytes(contentLength)} / ${formatBytes(contentLength)} — complete`;
+    } else {
+      status.textContent = `100% — ${formatBytes(blob.size)} — complete`;
+    }
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
     a.download = filenameFrom(res);
