@@ -35,6 +35,8 @@ YouTube changes often. Update yt-dlp regularly (a weekly cron job is enough):
 | RATE_LIMIT        | 10      | Requests allowed per IP per window           |
 | RATE_WINDOW       | 60      | Window length, in seconds                    |
 | YTDLP_COOKIES     | unset   | Path to a cookies.txt, if YouTube blocks your server IP |
+| YTDLP_COOKIES_CONTENT | unset | Netscape-format cookie file contents |
+| YTDLP_COOKIES_BASE64 | unset | Base64-encoded Netscape cookie file contents |
 
 ## Deploying
 

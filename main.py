@@ -15,6 +15,7 @@ import shutil
 import tempfile
 import threading
 import time
+import base64
 from collections import defaultdict, deque
 from pathlib import Path
 from typing import Literal
@@ -31,7 +32,9 @@ MAX_DURATION = int(os.getenv("MAX_DURATION", 3600))        # seconds
 MAX_CONCURRENT = int(os.getenv("MAX_CONCURRENT", 2))       # parallel downloads
 RATE_LIMIT = int(os.getenv("RATE_LIMIT", 10))              # requests...
 RATE_WINDOW = int(os.getenv("RATE_WINDOW", 60))            # ...per window (s)
-COOKIE_FILE = os.getenv("YTDLP_COOKIES")                   # optional cookies.txt
+COOKIE_FILE = os.getenv("YTDLP_COOKIES")                   # mounted secret file path
+COOKIE_CONTENT = os.getenv("YTDLP_COOKIES_CONTENT")       # optional Netscape cookie text
+COOKIE_BASE64 = os.getenv("YTDLP_COOKIES_BASE64")          # optional base64 cookie text
 
 VIDEO_HEIGHTS = [144, 240, 360, 480, 720, 1080, 1440, 2160]
 AUDIO_BITRATES = [128, 192, 256, 320]
@@ -49,6 +52,31 @@ hits_lock = threading.Lock()
 
 
 # ------------------------------------------------------------------ helpers
+def resolve_cookie_file() -> str | None:
+    if COOKIE_FILE:
+        path = Path(COOKIE_FILE)
+        if path.is_file():
+            return str(path)
+
+    cookie_text = COOKIE_CONTENT
+    if not cookie_text and COOKIE_BASE64:
+        try:
+            cookie_text = base64.b64decode(COOKIE_BASE64, validate=True).decode("utf-8")
+        except (ValueError, UnicodeDecodeError):
+            return None
+
+    if cookie_text:
+        path = Path(tempfile.gettempdir()) / "ytdlp-cookies.txt"
+        path.write_text(cookie_text, encoding="utf-8")
+        path.chmod(0o600)
+        return str(path)
+
+    return None
+
+
+COOKIE_FILE = resolve_cookie_file()
+
+
 def rate_limit(request: Request) -> None:
     # Behind a reverse proxy, configure uvicorn with --proxy-headers so
     # request.client.host is the real client IP.
@@ -100,6 +128,8 @@ def ydl_opts(**extra) -> dict:
 def clean_error(exc: Exception) -> str:
     msg = re.sub(r"\x1b\[[0-9;]*m", "", str(exc))      # strip ANSI colours
     msg = msg.replace("ERROR: ", "").strip()
+    if "Sign in to confirm" in msg or "not a bot" in msg:
+        return "YouTube is temporarily blocking this server. Configure YTDLP_COOKIES or YTDLP_COOKIES_CONTENT."
     return msg.splitlines()[0][:300] if msg else "Something went wrong."
 
 
